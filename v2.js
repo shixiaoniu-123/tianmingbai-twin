@@ -3207,7 +3207,7 @@ function saveFarmRecord() {
 }
 
 const cameraViews = {
-  overview: { pos: [7.4, 13.2, 9.4], target: [0, 0.12, 0.95] },
+  overview: { pos: [6.3, 11.3, 8.1], target: [0, 0.12, 0.45] },
   top: { pos: [0.01, 17.2, 0.01], target: [0, 0, 0] },
   canal: { pos: [7.1, 4.6, 11.4], target: [0.3, 0.05, 5.4] },
   crop: { pos: [1.8, 5.2, 8.2], target: [-0.3, 0.1, -0.7] }
@@ -4810,7 +4810,7 @@ window.addEventListener('pagehide', (event) => {
 })();
 
 window.TIANMINGBAI_READY = true;
-window.TM_VERSION = 'v61';
+window.TM_VERSION = 'v62';
 (function injectHoverCss() {
   if (document.getElementById('tmHoverCss')) return;
   const style = document.createElement('style');
