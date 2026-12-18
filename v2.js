@@ -943,35 +943,105 @@ function seeded(seed) {
 }
 
 function makeFieldTexture() {
+  const size = 384;
   const canvas = document.createElement('canvas');
-  canvas.width = 128;
-  canvas.height = 128;
+  canvas.width = size;
+  canvas.height = size;
   const context = canvas.getContext('2d');
-  context.fillStyle = '#d2c7ae';
-  context.fillRect(0, 0, 128, 128);
+  context.fillStyle = '#d3c8ae';
+  context.fillRect(0, 0, size, size);
+  const random = seeded(771);
 
-  for (let row = 5; row < 128; row += 13) {
-    context.fillStyle = 'rgba(48, 65, 42, 0.16)';
-    context.fillRect(0, row, 128, 2);
-    context.fillStyle = 'rgba(255, 249, 225, 0.08)';
-    context.fillRect(0, row + 3, 128, 1);
+  // 土壤湿斑：低频明暗块，避免整片死板的均色
+  for (let i = 0; i < 90; i++) {
+    const x = random() * size;
+    const y = random() * size;
+    const radius = 6 + random() * 26;
+    const gradient = context.createRadialGradient(x, y, 0, x, y, radius);
+    gradient.addColorStop(0, random() < 0.5 ? 'rgba(96, 80, 56, 0.16)' : 'rgba(238, 232, 210, 0.20)');
+    gradient.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    context.fillStyle = gradient;
+    context.beginPath();
+    context.arc(x, y, radius, 0, Math.PI * 2);
+    context.fill();
   }
 
-  const spots = seeded(771);
-  for (let i = 0; i < 160; i++) {
-    context.fillStyle = `rgba(62, 72, 48, ${0.025 + spots() * 0.05})`;
-    context.fillRect(spots() * 128, spots() * 128, 1 + spots() * 2, 1 + spots() * 2);
+  // 垄沟：暗缝 + 亮边
+  for (let row = 4; row < size; row += 11) {
+    context.fillStyle = 'rgba(74, 60, 40, 0.20)';
+    context.fillRect(0, row, size, 2);
+    context.fillStyle = 'rgba(255, 248, 226, 0.14)';
+    context.fillRect(0, row + 3, size, 1);
+  }
+
+  // 土粒与碎秸
+  for (let i = 0; i < 420; i++) {
+    context.fillStyle = random() < 0.5
+      ? `rgba(58, 60, 40, ${0.05 + random() * 0.1})`
+      : `rgba(232, 224, 198, ${0.05 + random() * 0.12})`;
+    context.fillRect(random() * size, random() * size, 1 + random() * 2.2, 1 + random() * 1.6);
+  }
+  for (let i = 0; i < 130; i++) {
+    const x = random() * size;
+    const y = random() * size;
+    const len = 3 + random() * 9;
+    context.strokeStyle = `rgba(206, 188, 150, ${0.25 + random() * 0.3})`;
+    context.lineWidth = 0.8 + random() * 0.6;
+    context.beginPath();
+    context.moveTo(x, y);
+    context.lineTo(x + len * (random() - 0.5), y + len * 0.5);
+    context.stroke();
   }
 
   const texture = new THREE.CanvasTexture(canvas);
   texture.wrapS = THREE.RepeatWrapping;
   texture.wrapT = THREE.RepeatWrapping;
-  texture.repeat.set(3.2, 3.6);
+  texture.anisotropy = 4;
+  texture.repeat.set(2.4, 2.9);
   texture.colorSpace = THREE.SRGBColorSpace;
   return texture;
 }
 
 const fieldTexture = makeFieldTexture();
+
+function makeGroundTexture() {
+  const size = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const context = canvas.getContext('2d');
+  context.fillStyle = '#f4f4ee';
+  context.fillRect(0, 0, size, size);
+  const random = seeded(2201);
+  for (let i = 0; i < 2600; i++) {
+    const dark = random() < 0.55;
+    context.fillStyle = dark
+      ? `rgba(74, 88, 52, ${0.05 + random() * 0.12})`
+      : `rgba(255, 255, 240, ${0.05 + random() * 0.14})`;
+    context.fillRect(random() * size, random() * size, 0.8 + random() * 1.9, 0.8 + random() * 1.7);
+  }
+  for (let i = 0; i < 140; i++) {
+    const x = random() * size;
+    const y = random() * size;
+    const radius = 3 + random() * 12;
+    const gradient = context.createRadialGradient(x, y, 0, x, y, radius);
+    gradient.addColorStop(0, random() < 0.5 ? 'rgba(60, 78, 46, 0.12)' : 'rgba(240, 244, 214, 0.16)');
+    gradient.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    context.fillStyle = gradient;
+    context.beginPath();
+    context.arc(x, y, radius, 0, Math.PI * 2);
+    context.fill();
+  }
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.wrapS = THREE.RepeatWrapping;
+  texture.wrapT = THREE.RepeatWrapping;
+  texture.repeat.set(16, 16);
+  texture.anisotropy = 4;
+  texture.colorSpace = THREE.SRGBColorSpace;
+  return texture;
+}
+
+const groundTexture = makeGroundTexture();
 
 function createGround() {
   const geometry = new THREE.PlaneGeometry(38, 28, 40, 30);
@@ -995,6 +1065,7 @@ function createGround() {
   geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
   const material = new THREE.MeshStandardMaterial({
     vertexColors: true,
+    map: groundTexture,
     roughness: 1,
     metalness: 0
   });
@@ -1036,9 +1107,12 @@ function addNeighbourFields() {
     { x: 12.7, z: 1.6, w: 6.0, d: 4.1, color: 0x94a97a, rot: -0.04 }
   ];
   fields.forEach((field) => {
+    const fieldMap = fieldTexture.clone();
+    fieldMap.needsUpdate = true;
+    fieldMap.repeat.set(field.w * 1.55, field.d * 1.55);
     const mesh = new THREE.Mesh(
       new THREE.PlaneGeometry(field.w, field.d),
-      new THREE.MeshStandardMaterial({ color: field.color, map: fieldTexture, roughness: 1 })
+      new THREE.MeshStandardMaterial({ color: field.color, map: fieldMap, roughness: 1 })
     );
     mesh.rotation.x = -Math.PI / 2;
     mesh.rotation.z = field.rot;
@@ -1636,35 +1710,34 @@ world.add(clouds);
 
 function createTuftGeometry() {
   const positions = [];
+  const colors = [];
   const indices = [];
   const random = seeded(4711);
-  const bladeCount = 12;
-  const segments = 5;
+  const segments = 4;
+  const between = (a, b) => a + random() * (b - a);
 
-  for (let blade = 0; blade < bladeCount; blade++) {
-    const angle = (blade / bladeCount) * Math.PI * 2 + (random() - 0.5) * 0.5;
+  function addBlade(angle, radius, height, bend, tipDroop, baseWidth) {
     const dx = Math.cos(angle);
     const dz = Math.sin(angle);
     const px = -dz;
     const pz = dx;
-    const radius = 0.005 + random() * 0.018;
-    const height = 0.44 + random() * 0.26;
-    const bend = 0.03 + random() * 0.045;
-    const tipDroop = 0.2 + random() * 0.14;
-    const baseWidth = 0.0074 + random() * 0.0034;
     const startIndex = positions.length / 3;
-
     for (let segment = 0; segment <= segments; segment++) {
       const t = segment / segments;
-      const width = baseWidth * (1 - t * 0.92);
-      const along = radius + bend * t * t * 1.4;
+      const width = baseWidth * (1 - t * 0.9);
+      const along = radius + bend * t * t * 1.35;
       const cx = dx * along;
       const cz = dz * along;
       const y = height * (t - tipDroop * t * t * t);
       positions.push(cx + px * width, y, cz + pz * width);
       positions.push(cx - px * width, y, cz - pz * width);
+      // 根部压暗、叶尖提亮偏黄：图层一叠就有体积，不再像一排塑料梳齿
+      const shade = 0.58 + 0.54 * t;
+      const r = shade * 0.94;
+      const g = shade;
+      const b = shade * 0.7;
+      colors.push(r, g, b, r, g, b);
     }
-
     for (let segment = 0; segment < segments; segment++) {
       const a = startIndex + segment * 2;
       const b = a + 1;
@@ -1674,15 +1747,39 @@ function createTuftGeometry() {
     }
   }
 
+  // 内环：挺立的中心叶
+  for (let blade = 0; blade < 9; blade++) {
+    addBlade(
+      (blade / 9) * Math.PI * 2 + (random() - 0.5) * 0.55,
+      between(0.006, 0.02),
+      between(0.46, 0.75),
+      between(0.02, 0.05),
+      between(0.1, 0.26),
+      between(0.0088, 0.0116)
+    );
+  }
+  // 外环：外翻下垂的叶，撑开轮廓
+  for (let blade = 0; blade < 10; blade++) {
+    addBlade(
+      (blade / 10) * Math.PI * 2 + 0.32 + (random() - 0.5) * 0.5,
+      between(0.026, 0.048),
+      between(0.3, 0.55),
+      between(0.05, 0.1),
+      between(0.3, 0.62),
+      between(0.0072, 0.0098)
+    );
+  }
+
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
   geometry.setIndex(indices);
   geometry.computeVertexNormals();
   return geometry;
 }
 
 const tuftGeometry = createTuftGeometry();
-const headGeometry = new THREE.ConeGeometry(0.026, 0.15, 5, 1);
+const headGeometry = new THREE.ConeGeometry(0.019, 0.19, 6, 1);
 
 // v60 田野细节：草垛 / 电线杆与电线 / 田埂杂草，补足"真田"的尺度参照
 (function addFieldDetails() {
@@ -1781,7 +1878,7 @@ function makeRegionMesh(def, index) {
   regionRoot.add(group);
 
   const soilMaterial = new THREE.MeshStandardMaterial({
-    color: new THREE.Color('#8a7150'),
+    color: new THREE.Color('#7c6446'),
     map: fieldTexture,
     roughness: 1
   });
@@ -1809,7 +1906,7 @@ function makeRegionMesh(def, index) {
     color: 0xffffff,
     roughness: 0.92,
     side: THREE.DoubleSide,
-    vertexColors: false
+    vertexColors: true
   });
   const random = seeded(8100 + index * 101);
   const plants = [];
@@ -1819,9 +1916,9 @@ function makeRegionMesh(def, index) {
     for (let iz = 0; iz < rows; iz++) {
       const stagger = (iz % 2) * 0.05;
       plants.push({
-        x: -def.w / 2 + 0.15 + ix * ((def.w - 0.3) / Math.max(1, cols - 1)) + stagger + (random() - 0.5) * 0.05,
-        z: -def.d / 2 + 0.13 + iz * ((def.d - 0.26) / Math.max(1, rows - 1)) + (random() - 0.5) * 0.05,
-        scale: 0.86 + random() * 0.28,
+        x: -def.w / 2 + 0.15 + ix * ((def.w - 0.3) / Math.max(1, cols - 1)) + stagger + (random() - 0.5) * 0.085,
+        z: -def.d / 2 + 0.13 + iz * ((def.d - 0.26) / Math.max(1, rows - 1)) + (random() - 0.5) * 0.085,
+        scale: 0.8 + random() * 0.42,
         rotation: random() * Math.PI * 2,
         color: (random() < 0.34 ? 0.92 : random() < 0.67 ? 1 : 1.07)
       });
@@ -1859,7 +1956,7 @@ function makeRegionMesh(def, index) {
     group.add(ridge);
     ridges.push(ridge);
   }
-  const bermMaterial = new THREE.MeshStandardMaterial({ color: 0xb0996a, roughness: 1 });
+  const bermMaterial = new THREE.MeshStandardMaterial({ color: 0x95835d, roughness: 1 });
   const berms = [
     [def.w + 0.14, 0.055, 0.1, 0, 0.03, -def.d / 2],
     [def.w + 0.14, 0.055, 0.1, 0, 0.03, def.d / 2],
@@ -2800,6 +2897,9 @@ function updateCropColors() {
       if (state.selected && region.def.id !== state.selected) colorScratch.multiplyScalar(0.85);
       if (state.stage !== 'mature') colorScratch.lerp(cropColorScratch, 0.1);
       colorScratch.multiplyScalar(plant.color);
+      const patchNoise = Math.sin(plant.x * 1.35 + 0.7) * Math.cos(plant.z * 1.05 - 0.4)
+        + Math.sin((plant.x + plant.z) * 0.62) * 0.6;
+      colorScratch.multiplyScalar(0.9 + (patchNoise * 0.5 + 0.5) * 0.22);
       if (state.stage === 'mature') colorScratch.offsetHSL((plant.color - 1) * 0.012, 0.02, (plant.color - 1) * 0.05);
       region.crops.setColorAt(i, colorScratch);
       if (headOn) region.heads.setColorAt(i, headColor);
@@ -4810,7 +4910,7 @@ window.addEventListener('pagehide', (event) => {
 })();
 
 window.TIANMINGBAI_READY = true;
-window.TM_VERSION = 'v62';
+window.TM_VERSION = 'v63';
 (function injectHoverCss() {
   if (document.getElementById('tmHoverCss')) return;
   const style = document.createElement('style');
