@@ -4428,7 +4428,7 @@ window.addEventListener('pagehide', (event) => {
       }
     } catch (_) {}
     parts.push(`天气场景：${weatherText()}`);
-    parts.push('地块：3.2 亩，分六块管理分区；东片为低洼地，历史上雨后易积水；北片长势偏旺');
+    parts.push('地块：3.2 亩，共 12 个管理分区，按西北、东北、西南三个田块分组；东侧低洼区历史上雨后易积水；北侧弱苗区长势偏弱，北侧中区偏旺');
     parts.push('当地：河南商丘，小农户，承包地，无企业统一管理');
     return parts.join('\n');
   }
@@ -4690,7 +4690,7 @@ window.addEventListener('pagehide', (event) => {
 })();
 
 window.TIANMINGBAI_READY = true;
-window.TM_VERSION = 'v57';
+window.TM_VERSION = 'v58';
 (function injectHoverCss() {
   if (document.getElementById('tmHoverCss')) return;
   const style = document.createElement('style');
