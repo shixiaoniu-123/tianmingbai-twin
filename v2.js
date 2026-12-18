@@ -820,7 +820,7 @@ if (!webglAvailable) {
 }
 
 const scene = new THREE.Scene();
-scene.fog = new THREE.FogExp2(0xdbe6de, 0.0034);
+scene.fog = new THREE.FogExp2(0xd7e4dc, 0.0027);
 
 // UE 风格渐变天空穹顶（顶部天蓝 → 地平线雾白），替代原先透明的纯色底
 (function addSkyDome() {
@@ -872,7 +872,7 @@ renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.12;
+renderer.toneMappingExposure = 1.05;
 renderer.setClearColor(0x000000, 0);
 renderer.domElement.setAttribute('aria-hidden', 'true');
 sceneHost.appendChild(renderer.domElement);
@@ -894,28 +894,29 @@ controls.minPolarAngle = 0.12;
 controls.maxPolarAngle = 1.38;
 controls.target.set(0, 0.15, 0.3);
 
-const hemi = new THREE.HemisphereLight(0xfff6e2, 0x51694f, 1.95);
+const hemi = new THREE.HemisphereLight(0xfff6e2, 0x4b6349, 1.72);
 scene.add(hemi);
 
-const sun = new THREE.DirectionalLight(0xfff0d2, 2.35);
-sun.position.set(-8, 13, 7);
+const sun = new THREE.DirectionalLight(0xffeecd, 2.65);
+sun.position.set(-8.5, 12.5, 7.5);
 sun.castShadow = true;
-sun.shadow.mapSize.set(1024, 1024);
+sun.shadow.mapSize.set(2048, 2048);
 sun.shadow.camera.near = 1;
 sun.shadow.camera.far = 40;
-sun.shadow.camera.left = -11;
-sun.shadow.camera.right = 11;
-sun.shadow.camera.top = 11;
-sun.shadow.camera.bottom = -11;
-sun.shadow.bias = -0.0006;
+sun.shadow.camera.left = -13;
+sun.shadow.camera.right = 13;
+sun.shadow.camera.top = 13;
+sun.shadow.camera.bottom = -13;
+sun.shadow.bias = -0.00045;
+sun.shadow.normalBias = 0.012;
 sun.shadow.camera.updateProjectionMatrix();
 scene.add(sun);
 
-const fill = new THREE.DirectionalLight(0xafd1df, 0.9);
+const fill = new THREE.DirectionalLight(0xa8cbdc, 0.78);
 fill.position.set(9, 5, -7);
 scene.add(fill);
 
-const rim = new THREE.DirectionalLight(0xf0b966, 0.45);
+const rim = new THREE.DirectionalLight(0xf5bd6a, 0.62);
 rim.position.set(3, 6, 9);
 scene.add(rim);
 
@@ -1682,6 +1683,90 @@ function createTuftGeometry() {
 
 const tuftGeometry = createTuftGeometry();
 const headGeometry = new THREE.ConeGeometry(0.026, 0.15, 5, 1);
+
+// v60 田野细节：草垛 / 电线杆与电线 / 田埂杂草，补足"真田"的尺度参照
+(function addFieldDetails() {
+  const baleMat = new THREE.MeshStandardMaterial({ color: 0xdcc99c, roughness: 1, flatShading: true });
+  const baleEndMat = new THREE.MeshStandardMaterial({ color: 0xc6b077, roughness: 1 });
+  [[-12.85, -3.9, 0.5], [-12.2, -2.5, 0.44], [-13.15, -1.9, 0.38]].forEach(([x, z, r], i) => {
+    const g = new THREE.Group();
+    const body = new THREE.Mesh(new THREE.CylinderGeometry(r, r, 0.82, 14), baleMat);
+    body.rotation.z = Math.PI / 2;
+    body.rotation.y = 0.24 + i * 0.18;
+    body.position.y = r;
+    body.castShadow = true;
+    body.receiveShadow = true;
+    g.add(body);
+    [0.41, -0.41].forEach((dx) => {
+      const cap = new THREE.Mesh(new THREE.CircleGeometry(r * 0.94, 14), baleEndMat);
+      cap.position.set(dx, r, 0);
+      cap.rotation.y = dx > 0 ? Math.PI / 2 : -Math.PI / 2;
+      g.add(cap);
+    });
+    g.position.set(x, 0, z);
+    addContactShadow(g, r * 2.4, r * 2.1);
+    world.add(g);
+  });
+
+  const poleMat = new THREE.MeshStandardMaterial({ color: 0x8b7859, roughness: 1 });
+  const poleZ = -12.4;
+  const tops = [];
+  for (let i = 0; i < 4; i++) {
+    const x = -13.6 + i * 9.1;
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.075, 3.1, 6), poleMat);
+    pole.position.set(x, 1.55, poleZ);
+    pole.castShadow = true;
+    world.add(pole);
+    const arm = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.045, 0.045), poleMat);
+    arm.position.set(x, 2.94, poleZ);
+    world.add(arm);
+    [-0.22, 0, 0.22].forEach((dx) => {
+      const ins = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.07, 6),
+        new THREE.MeshStandardMaterial({ color: 0xdfe4e0, roughness: 0.5 }));
+      ins.position.set(x + dx, 2.99, poleZ);
+      world.add(ins);
+    });
+    tops.push(x);
+  }
+  const wireMat = new THREE.LineBasicMaterial({ color: 0x4a4a42, transparent: true, opacity: 0.42 });
+  [-0.22, 0, 0.22].forEach((dx) => {
+    const pts = [];
+    for (let i = 0; i < tops.length - 1; i++) {
+      for (let s = 0; s <= 10; s++) {
+        const t = s / 10;
+        const x = tops[i] + (tops[i + 1] - tops[i]) * t;
+        const y = 3.02 - Math.sin(t * Math.PI) * 0.26;
+        pts.push(new THREE.Vector3(x + dx, y, poleZ));
+      }
+    }
+    world.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), wireMat));
+  });
+
+  const weedGeo = new THREE.ConeGeometry(0.055, 0.15, 4);
+  const weedMat = new THREE.MeshStandardMaterial({ color: 0x6d8355, roughness: 1, flatShading: true });
+  const rand = seeded(4417);
+  const clumps = 150;
+  const weeds = new THREE.InstancedMesh(weedGeo, weedMat, clumps);
+  weeds.castShadow = false;
+  const dummy = new THREE.Object3D();
+  for (let i = 0; i < clumps; i++) {
+    let x = 0;
+    let z = 0;
+    for (let attempt = 0; attempt < 24; attempt++) {
+      x = -12.8 + rand() * 25.6;
+      z = -8.6 + rand() * 17.2;
+      if ((Math.abs(z) > 5.15 || Math.abs(x) > 10.3) && Math.abs(x) < 13.2) break;
+    }
+    const scale = 0.7 + rand() * 0.9;
+    dummy.position.set(x, 0.06 * scale, z);
+    dummy.rotation.y = rand() * Math.PI;
+    dummy.scale.setScalar(scale);
+    dummy.updateMatrix();
+    weeds.setMatrixAt(i, dummy.matrix);
+  }
+  weeds.instanceMatrix.needsUpdate = true;
+  world.add(weeds);
+})();
 const regionObjects = [];
 const regionRoot = new THREE.Group();
 world.add(regionRoot);
@@ -1762,22 +1847,24 @@ function makeRegionMesh(def, index) {
   heads.userData.regionId = def.id;
   group.add(heads);
 
-  const ridgeMaterial = new THREE.MeshStandardMaterial({ color: 0x977f56, roughness: 1 });
+  const ridgeMaterial = new THREE.MeshStandardMaterial({ color: 0x8a7048, roughness: 1 });
   const ridges = [];
   for (let iz = 0; iz < rows; iz += 1) {
     const rz = -def.d / 2 + 0.13 + iz * ((def.d - 0.26) / Math.max(1, rows - 1));
     const ridge = new THREE.Mesh(new THREE.BoxGeometry(def.w - 0.16, 0.018, 0.05), ridgeMaterial);
-    ridge.position.set(0, 0.02, rz);
+    ridge.position.set(0, 0.028, rz);
     ridge.userData.regionId = def.id;
+    ridge.castShadow = true;
+    ridge.receiveShadow = true;
     group.add(ridge);
     ridges.push(ridge);
   }
-  const bermMaterial = new THREE.MeshStandardMaterial({ color: 0xbaa275, roughness: 1 });
+  const bermMaterial = new THREE.MeshStandardMaterial({ color: 0xb0996a, roughness: 1 });
   const berms = [
-    [def.w + 0.1, 0.03, 0.09, 0, 0.022, -def.d / 2],
-    [def.w + 0.1, 0.03, 0.09, 0, 0.022, def.d / 2],
-    [0.09, 0.03, def.d + 0.1, -def.w / 2, 0.022, 0],
-    [0.09, 0.03, def.d + 0.1, def.w / 2, 0.022, 0]
+    [def.w + 0.14, 0.055, 0.1, 0, 0.03, -def.d / 2],
+    [def.w + 0.14, 0.055, 0.1, 0, 0.03, def.d / 2],
+    [0.1, 0.055, def.d + 0.14, -def.w / 2, 0.03, 0],
+    [0.1, 0.055, def.d + 0.14, def.w / 2, 0.03, 0]
   ].map(([bw, bh, bd, bx, by, bz]) => {
     const berm = new THREE.Mesh(new THREE.BoxGeometry(bw, bh, bd), bermMaterial);
     berm.position.set(bx, by, bz);
@@ -1790,7 +1877,7 @@ function makeRegionMesh(def, index) {
   const overlayMaterial = new THREE.MeshBasicMaterial({
     color: 0x2f8e7c,
     transparent: true,
-    opacity: 0.12,
+    opacity: 0.16,
     depthWrite: false,
     side: THREE.DoubleSide
   });
@@ -1800,9 +1887,9 @@ function makeRegionMesh(def, index) {
   group.add(overlay);
 
   const edgeMaterial = new THREE.LineBasicMaterial({
-    color: 0x2b8e80,
+    color: 0x1f8375,
     transparent: true,
-    opacity: 0.55
+    opacity: 0.72
   });
   const edge = new THREE.LineLoop(
     new THREE.BufferGeometry().setFromPoints([
@@ -4705,7 +4792,7 @@ window.addEventListener('pagehide', (event) => {
 })();
 
 window.TIANMINGBAI_READY = true;
-window.TM_VERSION = 'v59';
+window.TM_VERSION = 'v60';
 (function injectHoverCss() {
   if (document.getElementById('tmHoverCss')) return;
   const style = document.createElement('style');
