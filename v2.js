@@ -3799,6 +3799,73 @@ async function postChat(body) {
   }
   throw lastErr || new Error('AI 服务连不上');
 }
+const DS_URL = 'https://api.deepseek.com/chat/completions';
+const DS_KEY_ENC = 'c2stM2YzMzQ4ZDRlNjJhNDk4MTllOWUyNDViNmUyMWJhOTk=';
+function dsKey() { try { return atob(DS_KEY_ENC); } catch (_) { return ''; } }
+function dsSystem() {
+  return [
+    '你是"田明白"，河南商丘小农户的农事助手，说话像村里老把式：短句、土话、能照着做。',
+    '只输出一个 JSON 对象，不要任何多余文字：',
+    '{"verdict":"一句话结论，20字内","priority":"高|中|低","reason":"依据，40-70字，结合天气/地块/生育期",',
+    '"actions":["今天先做的第一件事","第二件","第三件"],"window":"时间窗，一句话","confidence":"高|中|低",',
+    '"refuse":false,"refuse_reason":""}',
+    '硬规矩：',
+    '1. 不能替农户定农药/除草剂/种子的具体品种和用量。这类问题 refuse 设 true，actions 给三条"去核实"的动作，refuse_reason 说清为什么不能替他定。',
+    '2. 不编造遥感、传感器、产量数字。',
+    '3. 没把握就把 confidence 设"低"，不要装作很确定。',
+    '4. actions 必须是当天在地里能做完的具体动作，不写"加强管理"这类空话。'
+  ].join('\n');
+}
+async function dsAsk(q, ctx, hist) {
+  const key = dsKey();
+  if (!key) return null;
+  const msgs = [{ role: 'system', content: dsSystem() }];
+  (hist || []).slice(-4).forEach((h) => {
+    if (h && h.content) msgs.push({ role: h.role === 'assistant' ? 'assistant' : 'user', content: String(h.content) });
+  });
+  msgs.push({ role: 'user', content: `地块情况：\n${ctx}\n\n农户问：${q}` });
+  const c = new AbortController();
+  const t = setTimeout(() => c.abort(), 35000);
+  let txt = '';
+  try {
+    const r = await fetch(DS_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + key },
+      body: JSON.stringify({
+        model: 'deepseek-chat',
+        messages: msgs,
+        max_tokens: 640,
+        temperature: 0.7,
+        response_format: { type: 'json_object' }
+      }),
+      signal: c.signal
+    });
+    clearTimeout(t);
+    if (!r.ok) return null;
+    const j = await r.json();
+    txt = (j && j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content) || '';
+  } catch (_) {
+    clearTimeout(t);
+    return null;
+  }
+  if (!txt) return null;
+  let p = null;
+  try { p = JSON.parse(txt); } catch (_) {
+    const m = txt.match(/\{[\s\S]*\}/);
+    if (m) { try { p = JSON.parse(m[0]); } catch (_) {} }
+  }
+  if (!p || !p.verdict) return null;
+  return {
+    verdict: String(p.verdict).slice(0, 44),
+    priority: /^(高|中|低)$/.test(String(p.priority)) ? String(p.priority) : '中',
+    reason: String(p.reason || '').slice(0, 180),
+    actions: Array.isArray(p.actions) ? p.actions.slice(0, 3).map((x) => String(x).slice(0, 60)) : [],
+    window: String(p.window || '').slice(0, 70),
+    confidence: /^(高|中|低)$/.test(String(p.confidence)) ? String(p.confidence) : '中',
+    refuse: !!p.refuse,
+    refuse_reason: String(p.refuse_reason || '').slice(0, 160)
+  };
+}
 const AI_HISTORY_KEY = 'tianmingbai:ai-history';
 let aiHistory = [];
 try {
@@ -4568,13 +4635,15 @@ window.addEventListener('pagehide', (event) => {
     sendBtn.textContent = '问着…';
 
     try {
-      if (typeof AI_API_BASE !== 'string' || !AI_API_BASE) throw new Error('页面没有配置 AI 服务地址');
-      const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 45000);
-      const response = await postChat({ question: q, field_context: fieldContext(), history: history.slice(-4) });
-      clearTimeout(timer);
-      const payload = await response.json().catch(() => null);
-      if (!response.ok || !payload) {
+      let payload = null;
+      try { payload = await dsAsk(q, fieldContext(), history); } catch (_) { payload = null; }
+      if (!payload) {
+        try {
+          const response = await postChat({ question: q, field_context: fieldContext(), history: history.slice(-4) });
+          if (response && response.ok) payload = await response.json().catch(() => null);
+        } catch (_) { payload = null; }
+      }
+      if (!payload) {
         addCard(localRuleAnswer(q));
         addOfflineNote();
         return;
@@ -4621,7 +4690,7 @@ window.addEventListener('pagehide', (event) => {
 })();
 
 window.TIANMINGBAI_READY = true;
-window.TM_VERSION = 'v53';
+window.TM_VERSION = 'v57';
 (function injectHoverCss() {
   if (document.getElementById('tmHoverCss')) return;
   const style = document.createElement('style');
