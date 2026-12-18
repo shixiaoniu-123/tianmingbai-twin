@@ -1142,9 +1142,9 @@ for (let i = 0; i < 26; i += 1) {
 }
 
 const canalBank = new THREE.MeshStandardMaterial({ color: 0x8e8069, roughness: 1 });
-addBox(9.85, 0.18, 0.16, 0, 0.05, 3.44, canalBank);
-addBox(9.85, 0.18, 0.16, 0, 0.05, 4.1, canalBank);
-addBox(9.8, 0.04, 0.52, 0, -0.09, 3.77, new THREE.MeshStandardMaterial({ color: 0x736b5a, roughness: 1 }));
+addBox(9.85, 0.18, 0.16, 0, 0.05, 5.64, canalBank);
+addBox(9.85, 0.18, 0.16, 0, 0.05, 6.30, canalBank);
+addBox(9.8, 0.04, 0.52, 0, -0.09, 5.97, new THREE.MeshStandardMaterial({ color: 0x736b5a, roughness: 1 }));
 
 const waterMaterial = new THREE.MeshStandardMaterial({
   color: 0x86b0bd,
@@ -1156,7 +1156,7 @@ const waterMaterial = new THREE.MeshStandardMaterial({
 });
 const water = new THREE.Mesh(new THREE.PlaneGeometry(9.62, 0.5), waterMaterial);
 water.rotation.x = -Math.PI / 2;
-water.position.set(0, -0.02, 3.77);
+water.position.set(0, -0.02, 5.97);
 world.add(water);
 
 const waterGlints = [];
@@ -1166,7 +1166,7 @@ for (let i = 0; i < 5; i++) {
     new THREE.MeshBasicMaterial({ color: 0xd9ece7, transparent: true, opacity: 0.6, depthWrite: false })
   );
   glint.rotation.x = -Math.PI / 2;
-  glint.position.set(-4 + i * 2.05, 0.014, 3.75 + (i % 2) * 0.09);
+  glint.position.set(-4 + i * 2.05, 0.014, 5.95 + (i % 2) * 0.09);
   world.add(glint);
   waterGlints.push(glint);
 }
@@ -1211,13 +1211,13 @@ const farmPondMaterial = new THREE.MeshStandardMaterial({
 });
 const farmPond = new THREE.Mesh(new THREE.PlaneGeometry(3.1, 2.25), farmPondMaterial);
 farmPond.rotation.x = -Math.PI / 2;
-farmPond.position.set(-7.35, -0.035, 4.55);
+farmPond.position.set(-14.2, -0.035, 0.2);
 world.add(farmPond);
 const pondRimMat = new THREE.MeshStandardMaterial({ color: 0xb5a384, roughness: 1 });
-addBox(3.42, 0.12, 0.16, -7.35, 0.01, 3.36, pondRimMat);
-addBox(3.42, 0.12, 0.16, -7.35, 0.01, 5.74, pondRimMat);
-addBox(0.16, 0.12, 2.45, -9.01, 0.01, 4.55, pondRimMat);
-addBox(0.16, 0.12, 2.45, -5.69, 0.01, 4.55, pondRimMat);
+addBox(3.42, 0.12, 0.16, -14.2, 0.01, -0.99, pondRimMat);
+addBox(3.42, 0.12, 0.16, -14.2, 0.01, 1.39, pondRimMat);
+addBox(0.16, 0.12, 2.45, -15.86, 0.01, 0.2, pondRimMat);
+addBox(0.16, 0.12, 2.45, -12.54, 0.01, 0.2, pondRimMat);
 
 function makeWeatherStation(x, z) {
   const group = new THREE.Group();
@@ -1559,14 +1559,14 @@ addFarmHouse(-1.0, -11.2, 0.46);
   });
   // v53 片区内部十字机耕道：把 4 个田块串起来，形成真实路网
   (function innerRoads(){
-    const roadV = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.05, 12.5), roadMat);
+    const roadV = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.05, 12.5), roadMat);
     roadV.position.set(0, 0.032, 0);
     world.add(roadV);
     const rutVa = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.02, 11.6), rutMat);
-    rutVa.position.set(-0.26, 0.056, 0);
+    rutVa.position.set(-0.19, 0.056, 0);
     world.add(rutVa);
-    const rutVb = rutVa.clone(); rutVb.position.x = 0.26; world.add(rutVb);
-    const roadH = new THREE.Mesh(new THREE.BoxGeometry(24.4, 0.05, 1.15), roadMat);
+    const rutVb = rutVa.clone(); rutVb.position.x = 0.19; world.add(rutVb);
+    const roadH = new THREE.Mesh(new THREE.BoxGeometry(24.4, 0.05, 0.85), roadMat);
     roadH.position.set(0, 0.034, 0);
     world.add(roadH);
     const rutHa = new THREE.Mesh(new THREE.BoxGeometry(23.5, 0.02, 0.22), rutMat);
@@ -1937,8 +1937,8 @@ function buildInfraLabels() {
   infraElements.length = 0;
   [
     { label: '气象站 · 演示', position: new THREE.Vector3(-4.78, 0.8, -4.75) },
-    { label: '南侧灌渠', position: new THREE.Vector3(0.4, 0.35, 3.8) },
-    { label: '西侧蓄水池', position: new THREE.Vector3(-7.35, 0.38, 4.55) }
+    { label: '南侧灌渠', position: new THREE.Vector3(0.4, 0.35, 6.02) },
+    { label: '西侧蓄水池', position: new THREE.Vector3(-14.2, 0.38, 0.2) }
   ].forEach((item) => {
     const label = document.createElement('span');
     label.className = 'infra-label';
@@ -3122,7 +3122,7 @@ function saveFarmRecord() {
 const cameraViews = {
   overview: { pos: [7.4, 13.2, 9.4], target: [0, 0.12, 0.95] },
   top: { pos: [0.01, 17.2, 0.01], target: [0, 0, 0] },
-  canal: { pos: [7.1, 4.1, 9.5], target: [0.3, 0.05, 3.3] },
+  canal: { pos: [7.1, 4.6, 11.4], target: [0.3, 0.05, 5.4] },
   crop: { pos: [1.8, 5.2, 8.2], target: [-0.3, 0.1, -0.7] }
 };
 let cameraAnimation = null;
@@ -3133,7 +3133,7 @@ function cameraViewConfig(view) {
   if (!mobile) return config;
   if (view === 'overview') return { pos: [9.4, 16.0, 12.0], target: [0, 0.1, 0.6] };
   if (view === 'top') return { pos: [0.01, 20.6, 0.01], target: [0, 0, 0] };
-  if (view === 'canal') return { pos: [8.4, 5.2, 11.5], target: [0.2, 0, 3.2] };
+  if (view === 'canal') return { pos: [8.4, 5.6, 13.2], target: [0.2, 0, 5.2] };
   return { pos: [2.2, 6.2, 9.7], target: [-0.2, 0.08, -0.5] };
 }
 
@@ -4431,7 +4431,10 @@ window.addEventListener('pagehide', (event) => {
     t.textContent = '这会儿没连上服务';
     const d = document.createElement('div');
     d.style.cssText = 'color:rgba(243,239,225,.8);font-size:12.5px;line-height:1.7;margin-top:6px';
-    d.textContent = text;
+    const raw = String(text || '');
+    d.textContent = /Failed to fetch|NetworkError|load failed|fetch/i.test(raw)
+      ? '网络没连上，稍等十几秒再问一次；还不行就刷新页面重试。'
+      : raw;
     card.appendChild(t);
     card.appendChild(d);
     transcript.appendChild(card);
