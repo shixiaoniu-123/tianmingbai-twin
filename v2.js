@@ -4,7 +4,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 const stages = [
   { id: 'emergence', name: '出苗', height: 0.24, density: 0.5, color: '#8dbb6b' },
   { id: 'tillering', name: '分蘖', height: 0.34, density: 0.86, color: '#56a05a' },
-  { id: 'overwintering', name: '越冬', height: 0.29, density: 0.72, color: '#6c8163' },
+  { id: 'overwintering', name: '越冬', height: 0.3, density: 0.78, color: '#78876b' },
   { id: 'regreening', name: '返青', height: 0.42, density: 1, color: '#4f9e55' },
   { id: 'jointing', name: '拔节', height: 0.52, density: 0.94, color: '#5c9752' },
   { id: 'mature', name: '成熟', height: 0.6, density: 1, color: '#cbab63' }
@@ -867,7 +867,7 @@ const renderer = new THREE.WebGLRenderer({
   alpha: true,
   powerPreference: 'high-performance'
 });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.85));
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -1457,12 +1457,16 @@ function addTree(x, z, scale = 1, variation = 0) {
     [0, 1.02, 0, 0.52],
     [-0.29, 0.94, 0.08, 0.37],
     [0.27, 1.17, -0.05, 0.4],
-    [0.08, 1.36, 0.08, 0.32]
+    [0.08, 1.36, 0.08, 0.32],
+    [-0.2, 1.24, -0.16, 0.26],
+    [0.24, 0.9, 0.2, 0.24],
+    [-0.34, 1.1, -0.22, 0.22]
   ];
-  crowns.forEach(([cx, cy, cz, size]) => {
+  crowns.forEach(([cx, cy, cz, size], ci) => {
     const crown = new THREE.Mesh(new THREE.IcosahedronGeometry(size, 1), leafMaterial);
     crown.position.set(cx, cy, cz);
-    crown.scale.y = 0.82;
+    crown.scale.set(1 + (ci % 3) * 0.05, 0.74 + (ci % 2) * 0.08, 1 - (ci % 3) * 0.04);
+    crown.rotation.y = ci * 0.7;
     group.add(crown);
   });
   const underCrown = new THREE.Mesh(
@@ -1497,7 +1501,9 @@ function addTree(x, z, scale = 1, variation = 0) {
     const x = -18 + t * 36 + Math.sin(i * 2.3) * 0.7;
     const z = -14.2 - Math.abs(Math.sin(i * 1.7)) * 1.3;
     const h = 0.75 + ((i * 37) % 9) * 0.08;
-    const crown = new THREE.Mesh(new THREE.ConeGeometry(0.42 + (i % 3) * 0.1, h, 6), i % 2 ? farA : farB);
+    const crown = new THREE.Mesh(new THREE.IcosahedronGeometry(0.34 + (i % 3) * 0.06, 1), i % 2 ? farA : farB);
+    const crownH = h * 1.15;
+    crown.scale.set(1.15, crownH / (0.34 + (i % 3) * 0.06) * 0.62, 1.15);
     crown.position.set(x, h * 0.62, z);
     crown.rotation.y = i * 0.35;
     world.add(crown);
@@ -1583,9 +1589,9 @@ addFarmHouse(-1.0, -11.2, 0.46);
   const soilMat = new THREE.MeshStandardMaterial({ color: 0x74624a, roughness: 1 });
   const ridgeA = new THREE.MeshStandardMaterial({ color: 0x7d9a6e, roughness: 0.98 });
   const ridgeB = new THREE.MeshStandardMaterial({ color: 0x88a878, roughness: 0.98 });
-  const bermMat = new THREE.MeshStandardMaterial({ color: 0xc3b189, roughness: 1 });
-  const roadMat = new THREE.MeshStandardMaterial({ color: 0xb7a583, roughness: 1 });
-  const rutMat = new THREE.MeshStandardMaterial({ color: 0x9d8c6c, roughness: 1 });
+  const bermMat = new THREE.MeshStandardMaterial({ color: 0xa38f68, roughness: 1 });
+  const roadMat = new THREE.MeshStandardMaterial({ color: 0xa89570, roughness: 1, map: groundTexture });
+  const rutMat = new THREE.MeshStandardMaterial({ color: 0x8b7a5c, roughness: 1 });
 
   function outerField(cx, cz, w, d, seed) {
     const slab = new THREE.Mesh(new THREE.BoxGeometry(w, 0.1, d), soilMat);
@@ -2899,7 +2905,7 @@ function updateCropColors() {
       colorScratch.multiplyScalar(plant.color);
       const patchNoise = Math.sin(plant.x * 1.35 + 0.7) * Math.cos(plant.z * 1.05 - 0.4)
         + Math.sin((plant.x + plant.z) * 0.62) * 0.6;
-      colorScratch.multiplyScalar(0.9 + (patchNoise * 0.5 + 0.5) * 0.22);
+      colorScratch.multiplyScalar(0.94 + (patchNoise * 0.5 + 0.5) * 0.14);
       if (state.stage === 'mature') colorScratch.offsetHSL((plant.color - 1) * 0.012, 0.02, (plant.color - 1) * 0.05);
       region.crops.setColorAt(i, colorScratch);
       if (headOn) region.heads.setColorAt(i, headColor);
@@ -4910,7 +4916,7 @@ window.addEventListener('pagehide', (event) => {
 })();
 
 window.TIANMINGBAI_READY = true;
-window.TM_VERSION = 'v63';
+window.TM_VERSION = 'v64';
 (function injectHoverCss() {
   if (document.getElementById('tmHoverCss')) return;
   const style = document.createElement('style');
