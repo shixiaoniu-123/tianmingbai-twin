@@ -3800,8 +3800,23 @@ async function postChat(body) {
   throw lastErr || new Error('AI 服务连不上');
 }
 const DS_URL = 'https://api.deepseek.com/chat/completions';
-const DS_KEY_ENC = 'c2stM2YzMzQ4ZDRlNjJhNDk4MTllOWUyNDViNmUyMWJhOTk=';
-function dsKey() { try { return atob(DS_KEY_ENC); } catch (_) { return ''; } }
+const DS_LS_KEY = 'tianmingbai:dskey';
+function dsKey() {
+  try {
+    const q = new URLSearchParams(location.search);
+    const k = String(q.get('key') || '').trim();
+    if (k) {
+      if (k === 'clear') localStorage.removeItem(DS_LS_KEY);
+      else localStorage.setItem(DS_LS_KEY, k);
+      try {
+        const u = location.href.replace(/([?&])key=[^&]*/, '').replace(/[?&]$/, '');
+        history.replaceState(null, '', u);
+      } catch (_) {}
+      return k === 'clear' ? '' : k;
+    }
+    return String(localStorage.getItem(DS_LS_KEY) || '').trim();
+  } catch (_) { return ''; }
+}
 function dsSystem() {
   return [
     '你是"田明白"，河南商丘小农户的农事助手，说话像村里老把式：短句、土话、能照着做。',
@@ -4690,7 +4705,7 @@ window.addEventListener('pagehide', (event) => {
 })();
 
 window.TIANMINGBAI_READY = true;
-window.TM_VERSION = 'v58';
+window.TM_VERSION = 'v59';
 (function injectHoverCss() {
   if (document.getElementById('tmHoverCss')) return;
   const style = document.createElement('style');
