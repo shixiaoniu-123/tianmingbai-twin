@@ -826,9 +826,9 @@ scene.fog = new THREE.FogExp2(0xd7e4dc, 0.0027);
 (function addSkyDome() {
   const skyMat = new THREE.ShaderMaterial({
     uniforms: {
-      topColor: { value: new THREE.Color(0x8fb4d8) },
-      midColor: { value: new THREE.Color(0xcfe0e6) },
-      botColor: { value: new THREE.Color(0xeef0e2) }
+      topColor: { value: new THREE.Color(0x79a6d3) },
+      midColor: { value: new THREE.Color(0xd9e8ec) },
+      botColor: { value: new THREE.Color(0xf1f3e7) }
     },
     vertexShader: `
       varying vec3 vPos;
@@ -860,7 +860,7 @@ scene.fog = new THREE.FogExp2(0xd7e4dc, 0.0027);
 })();
 
 const camera = new THREE.PerspectiveCamera(40, 1, 0.1, 180);
-camera.position.set(2.2, 16.8, 15.2);
+camera.position.set(1.9, 15.2, 13.6);
 
 const renderer = new THREE.WebGLRenderer({
   antialias: true,
@@ -3504,6 +3504,23 @@ const pointer = new THREE.Vector2();
 let pointerDown = null;
 let hoverFrame = null;
 let hoverPinId = null;
+let hoverRegionId = null;
+function setHoverRegion(id) {
+  if (hoverRegionId === id) return;
+  if (hoverRegionId) {
+    const prev = regionObjects.find((region) => region.id === hoverRegionId);
+    if (prev) {
+      const severity = riskFor(prev.id);
+      prev.edgeMaterial.opacity = state.selected === prev.id ? 0.95 : severity === 'normal' ? 0.24 : 0.6;
+    }
+  }
+  hoverRegionId = id;
+  if (id) {
+    const next = regionObjects.find((region) => region.id === id);
+    if (next) next.edgeMaterial.opacity = state.selected === id ? 1 : 0.98;
+  }
+}
+
 function setHoverPin(id) {
   if (hoverPinId === id) return;
   const prev = hoverPinId ? pinElements.get(hoverPinId) : null;
@@ -3569,6 +3586,7 @@ renderer.domElement.addEventListener('pointermove', (event) => {
     renderer.domElement.style.cursor = region ? 'pointer' : 'grab';
     renderer.domElement.title = region ? `${region.def.name} · ${layerStatusLabel(region.def)}` : '';
     setHoverPin(region ? region.id : null);
+    setHoverRegion(region ? region.id : null);
   });
 });
 
@@ -4792,7 +4810,7 @@ window.addEventListener('pagehide', (event) => {
 })();
 
 window.TIANMINGBAI_READY = true;
-window.TM_VERSION = 'v60';
+window.TM_VERSION = 'v61';
 (function injectHoverCss() {
   if (document.getElementById('tmHoverCss')) return;
   const style = document.createElement('style');
