@@ -3709,59 +3709,91 @@ function typeChatAnswer(text) {
   return bubble;
 }
 
-const AI_API_BASE = String(
+function tmBases(v) {
+  const arr = Array.isArray(v) ? v : (typeof v === 'string' ? [v] : []);
+  const out = [];
+  arr.forEach((x) => {
+    const b = String(x || '').trim().replace(/\/+$/, '');
+    if (/^https?:\/\//.test(b) && out.indexOf(b) < 0) out.push(b);
+  });
+  return out;
+}
+const AI_KEY = 'tianmingbai:api';
+let AI_API_POOL = tmBases(
   window.TIANMINGBAI_API_BASE
-  || (() => { try { return localStorage.getItem('tianmingbai:api') || ''; } catch (_) { return ''; } })()
-  || 'https://1ca4760ed1a2bb.lhr.life'
-).replace(/\/+$/, '');
-let AI_API_LIVE = AI_API_BASE;
+  || (() => { try { return localStorage.getItem(AI_KEY) || ''; } catch (_) { return ''; } })()
+  || 'https://02e323dad3cb02.app.lhr.life'
+);
+let AI_API_LIVE = AI_API_POOL[0] || 'https://02e323dad3cb02.app.lhr.life';
+async function tmPing(base, ms) {
+  const c = new AbortController();
+  const t = setTimeout(() => c.abort(), ms || 4000);
+  try {
+    const r = await fetch(`${base}/api/health`, { cache: 'no-store', signal: c.signal });
+    clearTimeout(t);
+    return r.ok;
+  } catch (_) {
+    clearTimeout(t);
+    return false;
+  }
+}
 async function refreshAiBase() {
+  const found = [];
+  const push = (v) => { tmBases(v).forEach((b) => { if (found.indexOf(b) < 0) found.push(b); }); };
   try {
     const u = `https://api.github.com/repos/shixiaoniu-123/tianmingbai-twin/contents/api.json?t=${Date.now()}`;
     const r = await fetch(u, { cache: 'no-store' });
     if (r.ok) {
       const o = await r.json();
       if (o && o.content) {
-        const j = JSON.parse(atob(String(o.content).replace(/\n/g, '')));
-        if (j && j.base) {
-          AI_API_LIVE = String(j.base).replace(/\/+$/, '');
-          try { localStorage.setItem('tianmingbai:api', AI_API_LIVE); } catch (_) {}
-          return true;
-        }
+        try { push(JSON.parse(atob(String(o.content).replace(/\n/g, ''))).base); } catch (_) {}
       }
     }
   } catch (_) {}
   try {
     const r = await fetch(`./api.json?t=${Date.now()}`, { cache: 'no-store' });
-    const j = await r.json();
-    if (j && j.base) {
-      AI_API_LIVE = String(j.base).replace(/\/+$/, '');
-      try { localStorage.setItem('tianmingbai:api', AI_API_LIVE); } catch (_) {}
-      return true;
-    }
+    if (r.ok) { const j = await r.json(); push(j && j.base); }
   } catch (_) {}
-  return false;
+  AI_API_POOL.forEach((b) => push(b));
+  if (!found.length) return false;
+  let live = '';
+  const probe = found.slice(0, 3);
+  for (let i = 0; i < probe.length; i += 1) {
+    // eslint-disable-next-line no-await-in-loop
+    if (await tmPing(probe[i], 4000)) { live = probe[i]; break; }
+  }
+  AI_API_POOL = (live ? [live].concat(found.filter((b) => b !== live)) : found);
+  AI_API_LIVE = AI_API_POOL[0];
+  try { localStorage.setItem(AI_KEY, AI_API_LIVE); } catch (_) {}
+  return !!live;
 }
 async function postChat(body) {
   let lastErr = null;
-  for (let i = 0; i < 3; i += 1) {
+  for (let i = 0; i < 4; i += 1) {
+    const base = AI_API_POOL[i % Math.max(AI_API_POOL.length, 1)] || AI_API_LIVE;
+    AI_API_LIVE = base;
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 45000);
+    const timer = setTimeout(() => controller.abort(), i === 0 ? 30000 : 20000);
     try {
-      const r = await fetch(`${AI_API_LIVE}/api/chat`, {
+      const r = await fetch(`${base}/api/chat`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body),
         signal: controller.signal
       });
       clearTimeout(timer);
-      return r;
+      if (r.ok || r.status === 429 || r.status === 400) return r;
+      lastErr = new Error('HTTP ' + r.status);
     } catch (e) {
       clearTimeout(timer);
       lastErr = e;
-      if (i < 2) {
-        const ok = await refreshAiBase();
-        if (!ok) await new Promise((res) => setTimeout(res, 1500));
+    }
+    if (i < 3) {
+      // eslint-disable-next-line no-await-in-loop
+      const ok = await refreshAiBase();
+      if (!ok || AI_API_POOL.length < 2) {
+        // eslint-disable-next-line no-await-in-loop
+        await new Promise((res) => setTimeout(res, 1200));
       }
     }
   }
@@ -4422,6 +4454,14 @@ window.addEventListener('pagehide', (event) => {
     return card;
   }
 
+  function addOfflineNote() {
+    const n = document.createElement('div');
+    n.style.cssText = 'color:rgba(243,239,225,.6);font-size:11.5px;margin:2px 0 2px 2px';
+    n.textContent = '离线规则回答 · 网络恢复后会自动改用大模型';
+    transcript.appendChild(n);
+    transcript.scrollTop = transcript.scrollHeight;
+  }
+
   function addError(text) {
     const card = document.createElement('div');
     card.className = 'ask-card refuse';
@@ -4441,6 +4481,84 @@ window.addEventListener('pagehide', (event) => {
     transcript.scrollTop = transcript.scrollHeight;
   }
 
+  function localRuleAnswer(q) {
+    const t = String(q || '');
+    const has = (...ks) => ks.some((k) => t.indexOf(k) >= 0);
+    const base = { verdict: '', priority: '中', reason: '', actions: [], window: '', confidence: '中' };
+    if (has('药', '打什么', '纹枯', '病', '虫', '除草剂', '喷')) {
+      return Object.assign({}, base, {
+        verdict: '用什么药、打多少，我不替你定',
+        priority: '中',
+        refuse: true,
+        reason: '药剂和剂量要按具体标签、苗情和当地植保指导来，说错了容易伤苗、也有残留风险。',
+        refuse_reason: '这类决定涉及用药安全和农残，必须由当地农技员或标签说明来定。',
+        actions: ['拔几株有问题的麦苗，带去问农技员或农资店', '记下出问题的那一片位置和大概面积', '先别整田喷，等确认了再动手'],
+        window: '这两天有空就去问，别等到大面积发黄'
+      });
+    }
+    if (has('排', '积水', '涝', '洼')) {
+      return Object.assign({}, base, {
+        verdict: '先别整田排，先看东片洼地积没积水',
+        priority: '中',
+        reason: '今天雨前，东片低洼地历史上雨后容易积水；越冬期麦苗怕渍，根泡久了返青慢。',
+        actions: ['到东片洼地地头看积水，没过脚踝就先挖沟通水', '把沟里的秸秆、泥巴清一清，让水有路走', '雨停后 24 小时内再回来看一次'],
+        window: '今天上午清沟，雨停后看水'
+      });
+    }
+    if (has('浇', '灌', '墒', '水')) {
+      return Object.assign({}, base, {
+        verdict: '越冬水看墒情，不旱不浇',
+        priority: '中',
+        reason: '越冬期气温低，土壤过湿反而伤根；先看土墒再定，别按天数浇。',
+        actions: ['挖开 10 厘米看土，攥不成团、落地就散再考虑浇', '要浇就选晴天中午小水勤浇，别大水漫灌', '夜里要上冻就先别浇'],
+        window: '选晴天中午，浇完当天别上冻'
+      });
+    }
+    if (has('雨', '天气', '下雪', '降温', '冻', '寒')) {
+      return Object.assign({}, base, {
+        verdict: '这场雨对越冬麦是好事，怕的是洼地积水',
+        priority: '中',
+        reason: '越冬期麦苗需水不多，雨水能补墒、压地温；关键是低洼处别长时间泡着。',
+        actions: ['雨前把排水口理顺', '雨后先看东片洼地，再看近渠的地头', '降温前别动土、别浇水'],
+        window: '雨前准备，雨停后当天复查'
+      });
+    }
+    if (has('肥', '追肥', '尿素', '返青')) {
+      return Object.assign({}, base, {
+        verdict: '越冬期先不追肥，等返青再说',
+        priority: '低',
+        reason: '低温下根系吸收慢，现在追肥容易流失；返青起身期再按苗情定。',
+        actions: ['把弱苗那片做个记号，返青时优先看', '现在只做清沟、查苗，不撒肥'],
+        window: '返青前后再看苗情定'
+      });
+    }
+    if (has('苗', '长势', '弱', '黄')) {
+      return Object.assign({}, base, {
+        verdict: '先去北片看弱苗，和周边正常区比一比',
+        priority: '中',
+        reason: '北片长势偏弱，越冬期分蘖少的地块返青后会落后，越早发现越好补。',
+        actions: ['在北片蹲下数一数分蘖，跟旁边正常麦比', '看叶尖有没有发黄、发紫，拍张照留档', '把位置记进巡田记录，返青时复查'],
+        window: '这两天晴天中午去看，看得清'
+      });
+    }
+    if (has('巡', '记录', '拍照', '怎么干', '今天', '干啥', '先做')) {
+      return Object.assign({}, base, {
+        verdict: '今天先做三件事：看洼地、清沟、记一笔',
+        priority: '中',
+        reason: '雨前是处理排水最省力的时候；先把风险点走一遍，比事后补救便宜。',
+        actions: ['东片洼地看积水、看排水口', '顺手清沟里的秸秆泥巴', '把看到的拍下来，记进今日农事'],
+        window: '今天上午做完，下午看天再定'
+      });
+    }
+    return Object.assign({}, base, {
+      verdict: '先到地里转一圈，按这三条看',
+      priority: '中',
+      reason: '你这块地当前是冬小麦越冬期、雨前，最要紧的是排水和苗情两件事。',
+      actions: ['东片洼地看有没有积水', '北片看弱苗和周边差多少', '有拿不准的拍下来问农技员'],
+      window: '今天白天看完，雨前处理完'
+    });
+  }
+
   async function ask(raw) {
     const q = String(raw || '').trim();
     if (!q || sendBtn.disabled) return;
@@ -4457,8 +4575,8 @@ window.addEventListener('pagehide', (event) => {
       clearTimeout(timer);
       const payload = await response.json().catch(() => null);
       if (!response.ok || !payload) {
-        const msg = payload && payload.message ? payload.message : `服务返回 ${response.status}`;
-        addError(msg);
+        addCard(localRuleAnswer(q));
+        addOfflineNote();
         return;
       }
       addCard(payload);
@@ -4466,9 +4584,9 @@ window.addEventListener('pagehide', (event) => {
       history.push({ role: 'assistant', content: payload.verdict || '' });
       history = history.slice(-6);
       try { localStorage.setItem('tianmingbai:dock-history', JSON.stringify(history)); } catch (_) {}
-    } catch (err) {
-      const reason = err && err.name === 'AbortError' ? '等太久了，模型没有返回' : (err && err.message ? err.message : '网络异常');
-      addError(`${reason}。稍等几秒再问一次。`);
+    } catch (_err) {
+      addCard(localRuleAnswer(q));
+      addOfflineNote();
     } finally {
       sendBtn.disabled = false;
       sendBtn.textContent = '问一句';
