@@ -4,7 +4,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 const stages = [
   { id: 'emergence', name: '出苗', height: 0.24, density: 0.5, color: '#8dbb6b' },
   { id: 'tillering', name: '分蘖', height: 0.34, density: 0.86, color: '#56a05a' },
-  { id: 'overwintering', name: '越冬', height: 0.3, density: 0.78, color: '#78876b' },
+  { id: 'overwintering', name: '越冬', height: 0.3, density: 0.78, color: '#859276' },
   { id: 'regreening', name: '返青', height: 0.42, density: 1, color: '#4f9e55' },
   { id: 'jointing', name: '拔节', height: 0.52, density: 0.94, color: '#5c9752' },
   { id: 'mature', name: '成熟', height: 0.6, density: 1, color: '#cbab63' }
@@ -872,7 +872,7 @@ renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.05;
+renderer.toneMappingExposure = 1.1;
 renderer.setClearColor(0x000000, 0);
 renderer.domElement.setAttribute('aria-hidden', 'true');
 sceneHost.appendChild(renderer.domElement);
@@ -2905,7 +2905,7 @@ function updateCropColors() {
       colorScratch.multiplyScalar(plant.color);
       const patchNoise = Math.sin(plant.x * 1.35 + 0.7) * Math.cos(plant.z * 1.05 - 0.4)
         + Math.sin((plant.x + plant.z) * 0.62) * 0.6;
-      colorScratch.multiplyScalar(0.94 + (patchNoise * 0.5 + 0.5) * 0.14);
+      colorScratch.multiplyScalar(0.96 + (patchNoise * 0.5 + 0.5) * 0.12);
       if (state.stage === 'mature') colorScratch.offsetHSL((plant.color - 1) * 0.012, 0.02, (plant.color - 1) * 0.05);
       region.crops.setColorAt(i, colorScratch);
       if (headOn) region.heads.setColorAt(i, headColor);
@@ -4916,7 +4916,7 @@ window.addEventListener('pagehide', (event) => {
 })();
 
 window.TIANMINGBAI_READY = true;
-window.TM_VERSION = 'v64';
+window.TM_VERSION = 'v65';
 (function injectHoverCss() {
   if (document.getElementById('tmHoverCss')) return;
   const style = document.createElement('style');
