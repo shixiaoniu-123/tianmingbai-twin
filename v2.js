@@ -2347,7 +2347,7 @@ function renderFarmList() {
     button.type = 'button';
     button.className = 'farm-list-item';
     button.dataset.farmId = farm.id;
-    button.setAttribute('aria-pressed', String(farm.id === farmIdInput.value));
+    button.setAttribute('aria-pressed', String(farm.id === activeFarmId));
     button.innerHTML = `
       <span class="farm-list-mark">${escapeHtml(crop.short.slice(0, 1))}</span>
       <span class="farm-list-copy">
@@ -2441,6 +2441,7 @@ function setFarmDraft(farm) {
   draftZones = farm.zones.map((zone) => ({ id: zone.id, name: zone.name, tag: zone.tag }));
   farmFormError.textContent = '';
   deleteFarmButton.disabled = false;
+  deleteFarmButton.textContent = `删除“${farm.name}”`;
   renderZoneEditor();
   renderFarmList();
 }
@@ -2539,6 +2540,7 @@ function activateFarm(id, options = {}) {
   setCameraView('overview', true);
   saveFarmRecords();
   saveContext();
+  renderFarmList();
   if (options.close !== false) closeFarmManager();
   showToast(`已切换到“${farm.name}”：${activeCrop().name}，${regions.length} 个管理区块。`);
 }
@@ -2681,12 +2683,13 @@ deleteFarmButton.addEventListener('click', () => {
     return;
   }
   if (!window.confirm(`确定删除“${farm.name}”吗？本机保存的这块农田配置会被移除。`)) return;
+  const wasActive = activeFarmId === farm.id;
   farmRecords = farmRecords.filter((item) => item.id !== farm.id);
   if (activeFarmId === farm.id) activeFarmId = farmRecords[0].id;
   saveFarmRecords();
   activateFarm(activeFarmId, { close: false });
   setFarmDraft(activeFarm());
-  showToast(`已删除“${farm.name}”，当前切换到“${activeFarm().name}”。`);
+  showToast(wasActive ? `已删除“${farm.name}”，当前切换到“${activeFarm().name}”。` : `已删除“${farm.name}”，当前仍是“${activeFarm().name}”。`);
 });
 
 function renderContext() {
@@ -4042,9 +4045,37 @@ function dsSystem() {
     '4. actions 必须是当天在地里能做完的具体动作，不写"加强管理"这类空话。'
   ].join('\n');
 }
+const DS_CACHE_KEY = 'tianmingbai:ds-cache';
+function dsCacheGet(k) {
+  try {
+    const all = JSON.parse(localStorage.getItem(DS_CACHE_KEY) || '{}') || {};
+    const hit = all[k];
+    if (!hit || !hit.p || Date.now() - (hit.t || 0) > 12 * 3600 * 1000) return null;
+    return hit.p;
+  } catch (_) { return null; }
+}
+function dsCacheSet(k, p) {
+  try {
+    const all = JSON.parse(localStorage.getItem(DS_CACHE_KEY) || '{}') || {};
+    all[k] = { t: Date.now(), p: p };
+    const keys = Object.keys(all).slice(-40);
+    const slim = {};
+    keys.forEach((x) => { slim[x] = all[x]; });
+    localStorage.setItem(DS_CACHE_KEY, JSON.stringify(slim));
+  } catch (_) {}
+}
+async function dsAskCached(q, ctx, hist) {
+  const k = `${q}|${ctx}`;
+  const cached = dsCacheGet(k);
+  if (cached) { window.__dsFail = ''; return Object.assign({}, cached, { cached: true }); }
+  const p = await dsAsk(q, ctx, hist);
+  if (p) dsCacheSet(k, p);
+  return p;
+}
 async function dsAsk(q, ctx, hist) {
   const key = dsKey();
-  if (!key) return null;
+  window.__dsFail = '';
+  if (!key) { window.__dsFail = 'nokey'; return null; }
   const msgs = [{ role: 'system', content: dsSystem() }];
   (hist || []).slice(-4).forEach((h) => {
     if (h && h.content) msgs.push({ role: h.role === 'assistant' ? 'assistant' : 'user', content: String(h.content) });
@@ -4067,11 +4098,15 @@ async function dsAsk(q, ctx, hist) {
       signal: c.signal
     });
     clearTimeout(t);
-    if (!r.ok) return null;
+    if (!r.ok) {
+      window.__dsFail = r.status === 401 || r.status === 403 ? 'auth' : (r.status === 402 ? 'quota' : 'http');
+      return null;
+    }
     const j = await r.json();
     txt = (j && j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content) || '';
   } catch (_) {
     clearTimeout(t);
+    window.__dsFail = 'net';
     return null;
   }
   if (!txt) return null;
@@ -4166,26 +4201,29 @@ async function sendChatQuestion(rawQuestion) {
   const timeoutId = window.setTimeout(() => controller.abort(), 45000);
 
   try {
-    if (!AI_API_BASE) throw new Error('未配置 AI 服务地址');
-    const response = await postChat({
-      question: question,
-      field_context: currentFieldContext(),
-      history: aiHistory.slice(-4)
-    });
-    const data = await response.json().catch(() => ({}));
+    let payload = null;
+    try { payload = await dsAskCached(question, currentFieldContext(), aiHistory.slice(-4)); } catch (_) { payload = null; }
+    const hardFail = /^(nokey|auth|quota)$/.test(String(window.__dsFail || '')) || !!dsKey();
+    if (!payload && !hardFail) {
+      try {
+        const response = await postChat({
+          question: question,
+          field_context: currentFieldContext(),
+          history: aiHistory.slice(-4)
+        });
+        const data = await response.json().catch(() => ({}));
+        if (response.ok && data && data.verdict) payload = data;
+      } catch (_) { payload = null; }
+    }
     waiting.remove();
-    if (!response.ok || data.error) {
-      const message = data.code === 'rate_limited'
-        ? '问得有点急，歇一分钟再问'
-        : (data.message || 'AI 服务暂时连不上');
-      appendChatMessage(message, 'assistant', 'error');
+    if (!payload) {
+      appendChatMessage('大模型这会儿没答上来，先用本地规则答一条', 'assistant', 'error');
       appendLocalDecisionFallback();
       return;
     }
-    if (!data.verdict) throw new Error('回答为空');
-    appendAiDecision(data);
+    appendAiDecision(payload);
     aiHistory.push({ role: 'user', content: question });
-    aiHistory.push({ role: 'assistant', content: `${data.verdict}；${data.reason || ''}` });
+    aiHistory.push({ role: 'assistant', content: `${payload.verdict}；${payload.reason || ''}` });
     saveAiHistory();
   } catch (_) {
     waiting.remove();
@@ -4447,6 +4485,8 @@ document.getElementById('explainAction').addEventListener('click', () => {
 const textToggle = document.getElementById('textToggle');
 function setLargeText(enabled) {
   document.querySelector('.page').classList.toggle('large-text', enabled);
+  const dockRoot = document.getElementById('askDockRoot');
+  if (dockRoot) dockRoot.classList.toggle('large-text', enabled);
   textToggle.setAttribute('aria-pressed', String(enabled));
   textToggle.textContent = enabled ? '标准' : '大字';
   try { localStorage.setItem('tianmingbai-large-text', enabled ? '1' : '0'); } catch (_) {}
@@ -4578,6 +4618,14 @@ window.addEventListener('pagehide', (event) => {
 #askDockRoot .dock-chips{display:flex;gap:8px;flex-wrap:wrap;padding:2px 16px 13px}
 #askDockRoot .dock-chip{font-size:12px;color:rgba(31,58,42,.7);background:rgba(255,255,255,.72);border:1px solid rgba(31,74,50,.14);border-radius:999px;padding:5px 12px;cursor:pointer;transition:color .16s,border-color .16s}
 #askDockRoot .dock-chip:hover{color:#1f4a33;border-color:rgba(47,142,124,.45)}
+#askDockRoot .dock-key{display:none;gap:8px;padding:0 16px 12px;align-items:center}
+#askDockRoot .dock-key input{flex:1;height:38px;border-radius:10px;border:1px solid rgba(31,74,50,.18);background:rgba(255,255,255,.9);color:#1f3a2a;font-size:12.5px;padding:0 12px;outline:none}
+#askDockRoot .dock-key button{height:38px;padding:0 14px;border-radius:10px;border:0;cursor:pointer;color:#f4f8f2;font-size:12.5px;font-weight:600;background:linear-gradient(160deg,#43724e,#2b4a35)}
+#askDockRoot .dock-key-tip{padding:0 16px 10px;font-size:11.5px;color:rgba(28,50,38,.55);line-height:1.6;display:none}
+#askDockRoot.large-text .dock-verdict{font-size:19px}
+#askDockRoot.large-text .ask-verdict{font-size:18px}
+#askDockRoot.large-text .ask-reason,#askDockRoot.large-text .ask-actions{font-size:14.5px}
+#askDockRoot.large-text .dock-input{font-size:15.5px}
 #askDockRoot .dock-mini{position:fixed;left:50%;transform:translateX(-50%);bottom:18px;z-index:9998;display:none;align-items:center;gap:9px;padding:11px 18px;border-radius:999px;background:linear-gradient(160deg,#43724e,#2b4a35);color:#f4f8f2;font-size:13.5px;font-weight:600;cursor:pointer;box-shadow:0 12px 30px rgba(0,0,0,.45);border:1px solid rgba(233,223,191,.3)}
 @media (max-width:640px){
   #askDockRoot{bottom:10px;width:calc(100% - 20px)}
@@ -4597,7 +4645,7 @@ window.addEventListener('pagehide', (event) => {
       <div class="dock-title">问田明白</div>
       <div class="dock-sub">带着这块地的作物、生育期和天气来回答</div>
     </div>
-    <div class="dock-live"><span class="dock-dot"></span>在线</div>
+    <div class="dock-live" id="askLive"><span class="dock-dot"></span>在线</div>
     <button class="dock-fold" type="button">收起</button>
   </div>
   <div class="dock-transcript" id="askTranscript"></div>
@@ -4611,19 +4659,112 @@ window.addEventListener('pagehide', (event) => {
     <span class="dock-chip">这场雨对麦子影响大吗</span>
     <span class="dock-chip">纹枯病打什么药</span>
   </div>
+  <div class="dock-key" id="askKeyRow">
+    <input id="askKeyInput" type="text" maxlength="120" placeholder="未接入大模型：粘贴 DeepSeek key（sk- 开头）启用真模型作答">
+    <button id="askKeySave" type="button">接入</button>
+  </div>
+  <div class="dock-key-tip" id="askKeyTip"></div>
 </div>`;
   document.body.appendChild(root);
 
   const mini = document.createElement('div');
   mini.className = 'dock-mini';
   mini.innerHTML = '<span>田</span><span>问田明白</span>';
-  document.body.appendChild(mini);
+  root.appendChild(mini);
 
   const transcript = root.querySelector('#askTranscript');
   const input = root.querySelector('#askInput');
   const sendBtn = root.querySelector('#askSend');
   const foldBtn = root.querySelector('.dock-fold');
   const body = root.querySelector('.dock-body');
+  const liveEl = root.querySelector('#askLive');
+  const keyRow = root.querySelector('#askKeyRow');
+  const keyInput = root.querySelector('#askKeyInput');
+  const keySave = root.querySelector('#askKeySave');
+  const keyTip = root.querySelector('#askKeyTip');
+
+  function setLive(text, tone) {
+    if (!liveEl) return;
+    liveEl.textContent = '';
+    const dot = document.createElement('span');
+    dot.className = 'dock-dot';
+    if (tone) dot.style.background = tone;
+    liveEl.appendChild(dot);
+    liveEl.appendChild(document.createTextNode(text));
+  }
+
+  function showKeyRow(tip) {
+    keyRow.style.display = 'flex';
+    if (tip) { keyTip.style.display = 'block'; keyTip.textContent = tip; }
+  }
+
+  function refreshKeyUI() {
+    let k = '';
+    try { k = String(localStorage.getItem('tianmingbai:dskey') || '').trim(); } catch (_) {}
+    if (k) {
+      keyRow.style.display = 'none';
+      keyTip.style.display = 'none';
+      setLive('模型已接入', '');
+    } else {
+      setLive('未接入模型', '#c9a227');
+      keyRow.style.display = 'flex';
+      keyTip.style.display = 'none';
+    }
+  }
+
+  function noteFail() {
+    const f = window.__dsFail;
+    if (f === 'auth') {
+      setLive('key已失效', '#b45a4a');
+      showKeyRow('这个 key 被 DeepSeek 判为无效（已删除或停用），所以退回了规则回答。重新建一个 key 粘进来即可。');
+    } else if (f === 'quota') {
+      setLive('额度用完', '#b45a4a');
+      showKeyRow('这个 key 余额不足，换个 key 再试。');
+    } else if (f === 'nokey') {
+      refreshKeyUI();
+    } else if (f === 'net') {
+      setLive('网络不通', '#b45a4a');
+      showKeyRow('连不上 api.deepseek.com，检查网络；模型不可用时会用内置规则兜底，演示不中断。');
+    }
+  }
+
+  keySave.addEventListener('click', async () => {
+    const v = keyInput.value.trim();
+    if (!v) { keyInput.focus(); return; }
+    try { localStorage.setItem('tianmingbai:dskey', v); } catch (_) {}
+    keyInput.value = '';
+    keySave.disabled = true;
+    keySave.textContent = '测…';
+    setLive('检测中', '#8a6a29');
+    let pay = null;
+    try { pay = await dsAsk('你好', fieldContext(), []); } catch (_) { pay = null; }
+    keySave.disabled = false;
+    keySave.textContent = '接入';
+    if (pay) {
+      keyRow.style.display = 'none';
+      setLive('模型已接入', '');
+      keyTip.style.display = 'block';
+      keyTip.textContent = '接入成功，刚用真模型试答了一条。key 只在这台电脑上生效。';
+      setTimeout(() => { keyTip.style.display = 'none'; }, 5000);
+    } else {
+      const f = String(window.__dsFail || '');
+      if (f === 'auth' || f === 'quota') {
+        try { localStorage.removeItem('tianmingbai:dskey'); } catch (_) {}
+      } else {
+        try { localStorage.setItem('tianmingbai:dskey', v); } catch (_) {}
+      }
+      noteFail();
+      if (f === 'net') {
+        keyRow.style.display = 'flex';
+        setLive('网络不通', '#b45a4a');
+        keyTip.style.display = 'block';
+        keyTip.textContent = 'key 已保存，但这会儿连不上 api.deepseek.com（不是 key 的问题）。网络恢复后直接就能用，演示前记得先测一句。';
+      }
+    }
+  });
+  keyInput.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter' && !event.isComposing) { event.preventDefault(); keySave.click(); }
+  });
 
   function weatherText() {
     let w = '';
@@ -4750,7 +4891,12 @@ window.addEventListener('pagehide', (event) => {
   function addOfflineNote() {
     const n = document.createElement('div');
     n.style.cssText = 'color:rgba(243,239,225,.6);font-size:11.5px;margin:2px 0 2px 2px';
-    n.textContent = '离线规则回答 · 网络恢复后会自动改用大模型';
+    let txt = '离线规则回答 · 网络恢复后会自动改用大模型';
+    const f = window.__dsFail;
+    if (f === 'nokey') txt = '规则回答 · 还没接入大模型，接入后就是真模型作答';
+    else if (f === 'auth') txt = '规则回答 · 这个 key 已失效，换个 key 就是真模型作答';
+    else if (f === 'quota') txt = '规则回答 · key 余额不足';
+    n.textContent = txt;
     transcript.appendChild(n);
     transcript.scrollTop = transcript.scrollHeight;
   }
@@ -4862,8 +5008,9 @@ window.addEventListener('pagehide', (event) => {
 
     try {
       let payload = null;
-      try { payload = await dsAsk(q, fieldContext(), history); } catch (_) { payload = null; }
-      if (!payload) {
+      try { payload = await dsAskCached(q, fieldContext(), history); } catch (_) { payload = null; }
+      const hardFail = /^(nokey|auth|quota)$/.test(String(window.__dsFail || '')) || !!dsKey();
+      if (!payload && !hardFail) {
         try {
           const response = await postChat({ question: q, field_context: fieldContext(), history: history.slice(-4) });
           if (response && response.ok) payload = await response.json().catch(() => null);
@@ -4872,6 +5019,7 @@ window.addEventListener('pagehide', (event) => {
       if (!payload) {
         addCard(localRuleAnswer(q));
         addOfflineNote();
+        noteFail();
         return;
       }
       addCard(payload);
@@ -4882,6 +5030,7 @@ window.addEventListener('pagehide', (event) => {
     } catch (_err) {
       addCard(localRuleAnswer(q));
       addOfflineNote();
+      noteFail();
     } finally {
       sendBtn.disabled = false;
       sendBtn.textContent = '问一句';
@@ -4912,11 +5061,27 @@ window.addEventListener('pagehide', (event) => {
     input.focus();
   });
 
+  refreshKeyUI();
+
+  // 底部问答条是 fixed 的，会盖住页面最下面一截内容；按它的实际高度补底部留白，保证能滚上来。
+  const syncDockPadding = () => {
+    const h = root.getBoundingClientRect().height || 0;
+    document.body.style.paddingBottom = Math.round(h + 30) + 'px';
+  };
+  syncDockPadding();
+  if ('ResizeObserver' in window) {
+    const dockRo = new ResizeObserver(syncDockPadding);
+    dockRo.observe(root);
+  } else {
+    window.addEventListener('resize', syncDockPadding);
+  }
+  window.addEventListener('load', syncDockPadding);
+
   if (typeof window !== 'undefined') window.__askDockReady = true;
 })();
 
 window.TIANMINGBAI_READY = true;
-window.TM_VERSION = 'v65';
+window.TM_VERSION = 'v74';
 (function injectHoverCss() {
   if (document.getElementById('tmHoverCss')) return;
   const style = document.createElement('style');
